@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EventFlow — Qualitative Event-Sequence Analysis</title>
+  <meta name="description" content="EventFlow is a desktop application for qualitative researchers. Build event sequences, code transcripts, map mechanisms, and visualise cross-case patterns." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=Azeret+Mono:wght@300;400;500&family=Figtree:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0a0a0c;
+      --s1:       #101114;
+      --s2:       #16171c;
+      --s3:       #1e2026;
+      --s4:       #272930;
+      --border:   rgba(255,255,255,.055);
+      --border-h: rgba(255,255,255,.11);
+      --ink:      #cdc9be;
+      --ink-hi:   #eae7df;
+      --ink-mid:  rgba(205,201,190,.55);
+      --ink-lo:   rgba(205,201,190,.25);
+      --ac:       #b8965a;
+      --ac-soft:  rgba(184,150,90,.1);
+      --ac-mid:   rgba(184,150,90,.25);
+      --radius:   4px;
+      --font:     'Figtree', system-ui, sans-serif;
+      --serif:    'Newsreader', Georgia, serif;
+      --mono:     'Azeret Mono', 'SF Mono', monospace;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ── Film grain ─────────────────────────────────────────── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      pointer-events: none;
+      mix-blend-mode: overlay;
+      opacity: .18;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    a { color: var(--ac); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ── Nav ────────────────────────────────────────────────── */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,10,12,.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    nav .container {
+      display: flex;
+      align-items: center;
+      height: 52px;
+      gap: 10px;
+    }
+
+    .nav-logo {
+      font-family: var(--serif);
+      font-size: 18px;
+      font-style: italic;
+      color: var(--ac);
+      font-weight: 500;
+      letter-spacing: -.2px;
+      margin-right: auto;
+    }
+
+    .nav-link {
+      font-size: 12px;
+      color: var(--ink-mid);
+      padding: 4px 10px;
+      border-radius: var(--radius);
+      transition: color .12s, background .12s;
+    }
+    .nav-link:hover { color: var(--ink); background: var(--s3); text-decoration: none; }
+
+    .nav-download {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ac);
+      background: var(--ac-soft);
+      border: 1px solid var(--ac-mid);
+      padding: 5px 14px;
+      border-radius: var(--radius);
+      transition: all .12s;
+    }
+    .nav-download:hover {
+      background: rgba(184,150,90,.18);
+      text-decoration: none;
+    }
+
+    /* ── Hero ───────────────────────────────────────────────── */
+    .hero {
+      padding: 100px 0 80px;
+      text-align: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--ac);
+      border: 1px solid var(--ac-mid);
+      background: var(--ac-soft);
+      padding: 4px 14px;
+      border-radius: 20px;
+      margin-bottom: 28px;
+    }
+
+    .hero-title {
+      font-family: var(--serif);
+      font-size: clamp(38px, 6vw, 64px);
+      font-weight: 400;
+      color: var(--ink-hi);
+      line-height: 1.15;
+      letter-spacing: -.5px;
+      margin-bottom: 22px;
+    }
+
+    .hero-title em {
+      font-style: italic;
+      color: var(--ac);
+    }
+
+    .hero-sub {
+      font-size: 16.5px;
+      color: var(--ink-mid);
+      max-width: 540px;
+      margin: 0 auto 44px;
+      line-height: 1.7;
+      font-weight: 300;
+    }
+
+    .hero-cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font);
+      font-size: 14px;
+      font-weight: 600;
+      color: #0a0a0c;
+      background: var(--ac);
+      border: none;
+      padding: 13px 28px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all .15s;
+      text-decoration: none;
+      letter-spacing: .1px;
+    }
+    .btn-primary:hover {
+      background: #c9a96a;
+      text-decoration: none;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px rgba(184,150,90,.25);
+    }
+
+    .btn-primary .btn-icon { font-size: 17px; }
+    .btn-primary .btn-meta {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 400;
+      opacity: .7;
+      letter-spacing: .5px;
+    }
+
+    .btn-secondary {
+      font-size: 13px;
+      color: var(--ink-mid);
+      background: none;
+      border: 1px solid var(--border-h);
+      padding: 12px 20px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all .15s;
+      text-decoration: none;
+    }
+    .btn-secondary:hover {
+      border-color: var(--border-h);
+      color: var(--ink);
+      background: var(--s3);
+      text-decoration: none;
+    }
+
+    .hero-note {
+      margin-top: 18px;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--ink-lo);
+    }
+
+    /* ── Screenshot / App preview ───────────────────────────── */
+    .preview {
+      padding: 0 0 80px;
+    }
+
+    .preview-frame {
+      background: var(--s1);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 32px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.04);
+    }
+
+    .preview-titlebar {
+      height: 36px;
+      background: var(--s2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .preview-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+    .preview-dot.r { background: #ff5f57; }
+    .preview-dot.y { background: #febc2e; }
+    .preview-dot.g { background: #28c840; }
+
+    .preview-topbar {
+      height: 42px;
+      background: var(--s1);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 6px;
+    }
+
+    .preview-logo {
+      font-family: var(--serif);
+      font-size: 15px;
+      color: var(--ac);
+      font-style: italic;
+      font-weight: 500;
+      margin-right: 10px;
+    }
+
+    .preview-tabs {
+      display: flex;
+      gap: 1px;
+      background: var(--s2);
+      border-radius: 3px;
+      padding: 2px;
+    }
+
+    .preview-tab {
+      padding: 4px 12px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--ink-mid);
+      border-radius: 2px;
+    }
+
+    .preview-tab.active {
+      color: var(--ac);
+      background: var(--ac-soft);
+    }
+
+    .preview-body {
+      display: flex;
+      height: 340px;
+    }
+
+    .preview-sidebar {
+      width: 200px;
+      border-right: 1px solid var(--border);
+      background: var(--s1);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .preview-sb-head {
+      padding: 10px 14px 6px;
+      font-size: 9px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--ink-lo);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .preview-sb-item {
+      padding: 7px 14px;
+      font-size: 11px;
+      color: var(--ink-mid);
+      border-bottom: 1px solid rgba(255,255,255,.025);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .preview-sb-item.active { color: var(--ac); background: var(--ac-soft); border-left: 2px solid var(--ac); }
+
+    .preview-sb-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .preview-main {
+      flex: 1;
+      padding: 20px 24px;
+      overflow: hidden;
+    }
+
+    .preview-turn {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .preview-turn-who {
+      font-size: 9.5px;
+      font-family: var(--mono);
+      color: var(--ink-lo);
+      width: 56px;
+      flex-shrink: 0;
+      padding-top: 2px;
+      text-align: right;
+    }
+
+    .preview-turn-text {
+      font-size: 12px;
+      color: var(--ink-mid);
+      line-height: 1.6;
+      flex: 1;
+    }
+
+    .preview-highlight {
+      background: rgba(184,150,90,.18);
+      border-radius: 2px;
+      color: var(--ink);
+      padding: 1px 3px;
+    }
+
+    .preview-highlight.green {
+      background: rgba(94,184,138,.18);
+      color: #5eb88a;
+    }
+
+    /* ── Features ───────────────────────────────────────────── */
+    .section {
+      padding: 72px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--ac);
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-family: var(--serif);
+      font-size: clamp(24px, 3.5vw, 36px);
+      font-weight: 400;
+      color: var(--ink-hi);
+      line-height: 1.25;
+      margin-bottom: 14px;
+    }
+
+    .section-sub {
+      font-size: 15px;
+      color: var(--ink-mid);
+      max-width: 540px;
+      font-weight: 300;
+      line-height: 1.7;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-top: 48px;
+    }
+
+    .feature-card {
+      background: var(--s1);
+      padding: 28px 26px;
+      transition: background .15s;
+    }
+    .feature-card:hover { background: var(--s2); }
+
+    .feature-icon {
+      font-size: 20px;
+      margin-bottom: 14px;
+      display: block;
+      filter: grayscale(20%);
+    }
+
+    .feature-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-hi);
+      margin-bottom: 7px;
+    }
+
+    .feature-desc {
+      font-size: 12.5px;
+      color: var(--ink-mid);
+      line-height: 1.65;
+    }
+
+    /* ── Install guide ──────────────────────────────────────── */
+    .steps {
+      margin-top: 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .step {
+      display: flex;
+      gap: 20px;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .step:last-child { border-bottom: none; }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ac);
+      width: 24px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+
+    .step-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 5px;
+    }
+
+    .step-desc {
+      font-size: 12.5px;
+      color: var(--ink-mid);
+      line-height: 1.65;
+    }
+
+    .step-desc code {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--s3);
+      border: 1px solid var(--border-h);
+      border-radius: 3px;
+      padding: 1px 6px;
+      color: var(--ink);
+    }
+
+    .callout {
+      margin-top: 28px;
+      padding: 16px 20px;
+      background: var(--s2);
+      border: 1px solid var(--border-h);
+      border-left: 3px solid var(--ac-mid);
+      border-radius: var(--radius);
+      font-size: 12.5px;
+      color: var(--ink-mid);
+      line-height: 1.65;
+    }
+    .callout strong { color: var(--ink); }
+
+    /* ── Specs ──────────────────────────────────────────────── */
+    .specs-table {
+      margin-top: 36px;
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .specs-table tr {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .specs-table td {
+      padding: 12px 0;
+      font-size: 12.5px;
+      vertical-align: top;
+    }
+
+    .specs-table td:first-child {
+      color: var(--ink-lo);
+      font-family: var(--mono);
+      font-size: 11px;
+      width: 160px;
+      padding-right: 24px;
+    }
+
+    .specs-table td:last-child { color: var(--ink-mid); }
+
+    /* ── Footer ─────────────────────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0;
+    }
+
+    footer .container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .footer-logo {
+      font-family: var(--serif);
+      font-size: 15px;
+      font-style: italic;
+      color: var(--ac);
+    }
+
+    .footer-note {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--ink-lo);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── Nav ──────────────────────────────────────────────────────────── -->
+  <nav>
+    <div class="container">
+      <span class="nav-logo">EventFlow</span>
+      <a href="#features" class="nav-link">Features</a>
+      <a href="#install" class="nav-link">Install</a>
+      <a href="#download" class="nav-download">↓ Download</a>
+    </div>
+  </nav>
+
+  <!-- ── Hero ─────────────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="container">
+      <span class="hero-eyebrow">macOS · Free · v0.1.0</span>
+      <h1 class="hero-title">
+        Qualitative research,<br />
+        <em>sequenced and coded.</em>
+      </h1>
+      <p class="hero-sub">
+        EventFlow is a desktop app for qualitative researchers. Code transcripts,
+        build cross-case event sequences, map candidate mechanisms, and trace
+        patterns across your data — all in one place.
+      </p>
+      <div class="hero-cta" id="download">
+        <a
+          href="https://github.com/YOUR-USERNAME/YOUR-REPO/releases/download/v0.1.0/EventFlow-0.1.0-universal.dmg"
+          class="btn-primary"
+        >
+          <span class="btn-icon">↓</span>
+          <span>
+            Download for Mac
+            <span class="btn-meta">UNIVERSAL · MACOS 12+</span>
+          </span>
+        </a>
+        <a href="#install" class="btn-secondary">Installation guide</a>
+      </div>
+      <p class="hero-note">Free to use · No account required · Your data stays on your machine</p>
+    </div>
+  </section>
+
+  <!-- ── App preview ───────────────────────────────────────────────────── -->
+  <section class="preview">
+    <div class="container">
+      <div class="preview-frame">
+        <div class="preview-titlebar">
+          <div class="preview-dot r"></div>
+          <div class="preview-dot y"></div>
+          <div class="preview-dot g"></div>
+        </div>
+        <div class="preview-topbar">
+          <span class="preview-logo">EventFlow</span>
+          <div class="preview-tabs">
+            <span class="preview-tab active">Analyze</span>
+            <span class="preview-tab">Memos</span>
+            <span class="preview-tab">Codebook</span>
+            <span class="preview-tab">Event Sequence</span>
+            <span class="preview-tab">Network</span>
+          </div>
+        </div>
+        <div class="preview-body">
+          <div class="preview-sidebar">
+            <div class="preview-sb-head">Cases</div>
+            <div class="preview-sb-item active">
+              <span class="preview-sb-dot" style="background:#5eb88a"></span>Case 01 — Interview
+            </div>
+            <div class="preview-sb-item">
+              <span class="preview-sb-dot" style="background:#7ea0cf"></span>Case 02 — Interview
+            </div>
+            <div class="preview-sb-item">
+              <span class="preview-sb-dot" style="background:#cfb05e"></span>Case 03 — Focus group
+            </div>
+            <div style="height:1px;background:var(--border);margin:6px 0"></div>
+            <div class="preview-sb-head">Codes</div>
+            <div class="preview-sb-item">
+              <span class="preview-sb-dot" style="background:#e05c5c"></span>Barrier — Access
+            </div>
+            <div class="preview-sb-item">
+              <span class="preview-sb-dot" style="background:#3dc86e"></span>Enabler — Social
+            </div>
+            <div class="preview-sb-item">
+              <span class="preview-sb-dot" style="background:#5850e0"></span>Agency
+            </div>
+          </div>
+          <div class="preview-main">
+            <div class="preview-turn">
+              <div class="preview-turn-who">Interviewer</div>
+              <div class="preview-turn-text">
+                Can you tell me more about how you first became involved in the programme?
+              </div>
+            </div>
+            <div class="preview-turn">
+              <div class="preview-turn-who">P01</div>
+              <div class="preview-turn-text">
+                It was through a colleague, actually. <span class="preview-highlight">I had been looking for something like this for a while</span>, but the <span class="preview-highlight green">access was always the barrier</span> — the timing never worked out with my schedule.
+              </div>
+            </div>
+            <div class="preview-turn">
+              <div class="preview-turn-who">Interviewer</div>
+              <div class="preview-turn-text">
+                And once you were in — what changed?
+              </div>
+            </div>
+            <div class="preview-turn">
+              <div class="preview-turn-who">P01</div>
+              <div class="preview-turn-text">
+                Everything, honestly. The peer group made the difference. <span class="preview-highlight green">The social side was the engine.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Features ─────────────────────────────────────────────────────── -->
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-label">What it does</div>
+      <h2 class="section-title">Everything your qualitative<br />analysis needs in one window.</h2>
+      <p class="section-sub">
+        Built for researchers who work with transcripts, cases, and
+        cross-case comparison — without the friction of general-purpose tools.
+      </p>
+
+      <div class="features-grid">
+        <div class="feature-card">
+          <span class="feature-icon">📄</span>
+          <div class="feature-name">Transcript Analysis</div>
+          <div class="feature-desc">Import .vtt and .txt transcripts. Highlight and code segments directly in the text. Jump between code and source instantly.</div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">🗂</span>
+          <div class="feature-name">Codebook</div>
+          <div class="feature-desc">Organise codes into unlimited nested hierarchies. Browse all coded segments per code, grouped by case, with one-click navigation.</div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">🔗</span>
+          <div class="feature-name">Event Sequences</div>
+          <div class="feature-desc">Build cross-case event chains side by side. Add conditions, candidate mechanisms, and drag events to reorder them in real time.</div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">🕸</span>
+          <div class="feature-name">Network View</div>
+          <div class="feature-desc">Map actors, concepts, and cross-references in a force-directed network. Group nodes, resize the reference panel, pin key connections.</div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">📝</span>
+          <div class="feature-name">Memos</div>
+          <div class="feature-desc">Write and pin analytical memos linked to cases. Keep your interpretive notes alongside the data, not in a separate document.</div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">💾</span>
+          <div class="feature-name">Single-file Projects</div>
+          <div class="feature-desc">Everything — transcripts, codes, events, memos — lives in one portable .efp file. Back it up, share it, or open it on any Mac.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Install ───────────────────────────────────────────────────────── -->
+  <section class="section" id="install">
+    <div class="container">
+      <div class="section-label">Installation</div>
+      <h2 class="section-title">Up and running<br />in under a minute.</h2>
+      <p class="section-sub">EventFlow is a standard macOS app distributed as a DMG. No installer, no account, no internet connection required after download.</p>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">01</div>
+          <div>
+            <div class="step-title">Download the DMG</div>
+            <div class="step-desc">Click the Download button above. Your browser will save <code>EventFlow-0.1.0-universal.dmg</code> to your Downloads folder.</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <div>
+            <div class="step-title">Open the DMG</div>
+            <div class="step-desc">Double-click the DMG file. A window opens showing the EventFlow app and your Applications folder.</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <div>
+            <div class="step-title">Drag to Applications</div>
+            <div class="step-desc">Drag the <code>EventFlow.app</code> icon into the Applications folder shortcut. Done — you can eject and delete the DMG.</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">04</div>
+          <div>
+            <div class="step-title">Open for the first time</div>
+            <div class="step-desc">
+              Because EventFlow is not yet distributed through the Mac App Store, macOS will warn you on first launch.
+              <strong style="color:var(--ink)"> Right-click</strong> (or Control-click) the app icon in Applications and choose <strong style="color:var(--ink)">Open</strong>, then click <strong style="color:var(--ink)">Open</strong> in the dialog. You only need to do this once.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Why the warning?</strong> macOS Gatekeeper flags apps that are not signed with an Apple Developer certificate. EventFlow is safe — the right-click → Open method permanently grants an exception for this app on your machine.
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Specs ─────────────────────────────────────────────────────────── -->
+  <section class="section">
+    <div class="container">
+      <div class="section-label">Requirements</div>
+      <h2 class="section-title">System requirements</h2>
+
+      <table class="specs-table">
+        <tr><td>Platform</td><td>macOS 12 Monterey or later</td></tr>
+        <tr><td>Architecture</td><td>Universal binary — runs natively on both Apple Silicon (M1/M2/M3/M4) and Intel Macs</td></tr>
+        <tr><td>Disk space</td><td>~400 MB installed</td></tr>
+        <tr><td>File formats</td><td>Imports .vtt (WebVTT) and .txt transcripts · Project files saved as .efp</td></tr>
+        <tr><td>Data storage</td><td>All data stored locally on your machine — no cloud, no sync, no account</td></tr>
+        <tr><td>Version</td><td>0.1.0 — early release</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- ── Footer ────────────────────────────────────────────────────────── -->
+  <footer>
+    <div class="container">
+      <span class="footer-logo">EventFlow</span>
+      <span class="footer-note">© 2026 · macOS only · v0.1.0</span>
+    </div>
+  </footer>
+
+</body>
+</html>
